@@ -1,5 +1,6 @@
 # Local tool downloads and TLC output
 .tools/
+.vscode/tlc/
 states/
 **/states/
 *.out

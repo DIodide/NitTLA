@@ -1,0 +1,10 @@
+{
+  "tlaplus.java.options": "-Xmx2g -cp .tools/tla2tools.jar",
+  "tlaplus.tlc.modelChecker.options": "-workers 1",
+  "tlaplus.tlc.modelChecker.optionsPrompt": false,
+  "[tlaplus]": {
+    "editor.defaultFormatter": "tlaplus.vscode-ide",
+    "editor.insertSpaces": true,
+    "editor.tabSize": 4
+  }
+}

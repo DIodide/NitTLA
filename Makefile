@@ -1,7 +1,7 @@
 JAVA ?= java
-TLA_JAR := .tools/tla2tools-1.7.4.jar
+TLA_JAR := .tools/tla2tools.jar
 
-.PHONY: check setup parse toolbox clean
+.PHONY: check setup parse editor clean
 
 check: $(TLA_JAR)
 	$(JAVA) -XX:+UseParallelGC -cp $(TLA_JAR) tlc2.TLC -workers 1 -config NitTLA.cfg NitTLA.tla
@@ -14,8 +14,8 @@ $(TLA_JAR): scripts/setup-tools.sh
 parse: $(TLA_JAR)
 	$(JAVA) -cp $(TLA_JAR) tla2sany.SANY NitTLA.tla
 
-toolbox:
-	open -a 'TLA+ Toolbox'
+editor: setup
+	code . NitTLA.tla
 
 clean:
 	rm -rf states
