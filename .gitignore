@@ -1,0 +1,16 @@
+# Local tool downloads and TLC output
+.tools/
+states/
+**/states/
+*.out
+*.log
+*.dump
+
+# Toolbox workspace, models, and Eclipse metadata
+*.toolbox/
+.metadata/
+.project
+.settings/
+
+# macOS
+.DS_Store
