@@ -1,3 +1,6 @@
 {
-  "recommendations": ["tlaplus.vscode-ide"]
+  "recommendations": [
+    "tlaplus.vscode-ide",
+    "colinmoldenhauer.prettify-symbols-mode-continued"
+  ]
 }

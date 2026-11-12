@@ -12,7 +12,7 @@ Prerequisites: Java (25 LTS recommended), `make`, and `curl`.
 make check
 ```
 
-The first run downloads the official **1.8.0 prerelease build of 2026-10-28**
+The first run downloads the official **1.8.0 prerelease build of 2026-11-06**
 to `.tools/tla2tools.jar` and verifies its SHA-256 checksum. The download is
 pinned to a GitHub release asset ID, not the changing latest-build URL.
 Upstream still labels 1.8.0 a prerelease; 1.7.4 is the older stable release.
@@ -46,6 +46,20 @@ extension and open this folder after running `make setup`.
 The extension discovers Java from your environment. To override it, set
 **TLA+ > Java: Home** in your editor's user settings. For command-line checks,
 pass `JAVA=/path/to/java` to `make`.
+
+### Mathematical symbols in the editor
+
+The recommended **Prettify Symbols Mode (Continued)** extension displays TLA+
+operators as mathematical symbols, such as `/\` as `∧`, `\in` as `∈`,
+`[]` as `□`, and `<>` as `◇`. This only changes the editor display; source
+files and ordinary copy/paste retain the original text. Moving the cursor
+onto a symbol reveals its source spelling. Run **Prettify Symbols Mode
+(Continued): Toggle** from the Command Palette to switch the display on or off.
+
+Section comments written as `\* --- Title ---` appear as clean Unicode
+dividers with emphasized labels. Ordinary line comments use a subdued `│`
+marker. Divider and marker colors adapt to light and dark themes; these
+decorations also leave the source unchanged.
 
 ## Commands
 

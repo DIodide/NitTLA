@@ -6,5 +6,167 @@
     "editor.defaultFormatter": "tlaplus.vscode-ide",
     "editor.insertSpaces": true,
     "editor.tabSize": 4
-  }
+  },
+  "prettifySymbols.preserveAlignment": "columns",
+  "prettifySymbols.substitutions": [
+    {
+      "language": "tlaplus",
+      "revealOn": "cursor",
+      "prettyCursor": "none",
+      "adjustCursorMovement": false,
+      "substitutions": [
+        {
+          "ugly": "(?<=^\\s*)\\\\\\* ---",
+          "pretty": "───",
+          "style": {
+            "dark": {
+              "color": "#94A3B8"
+            },
+            "light": {
+              "color": "#596777"
+            }
+          }
+        },
+        {
+          "ugly": "(?<=^\\s*\\\\\\* --- ).+?(?= -{3,}\\s*$)",
+          "style": {
+            "dark": {
+              "color": "#D5DFEB"
+            },
+            "light": {
+              "color": "#334155"
+            }
+          }
+        },
+        {
+          "ugly": "(?<=^\\s*\\\\\\* --- .+ )-{3,}(?=\\s*$)",
+          "pretty": "────────────────────────",
+          "style": {
+            "dark": {
+              "color": "#94A3B8"
+            },
+            "light": {
+              "color": "#596777"
+            }
+          }
+        },
+        {
+          "ugly": "(?<=^\\s*)\\\\\\*(?! ---)",
+          "pretty": "│",
+          "style": {
+            "dark": {
+              "color": "#94A3B8"
+            },
+            "light": {
+              "color": "#596777"
+            }
+          }
+        },
+        {
+          "ugly": "<=>",
+          "pretty": "≡"
+        },
+        {
+          "ugly": "(?<!=)==(?!=)",
+          "pretty": "≜"
+        },
+        {
+          "ugly": "(?<!<)=>",
+          "pretty": "⇒"
+        },
+        {
+          "ugly": "/\\\\",
+          "pretty": "∧"
+        },
+        {
+          "ugly": "\\\\/",
+          "pretty": "∨"
+        },
+        {
+          "ugly": "\\\\(?:land)\\b",
+          "pretty": "∧"
+        },
+        {
+          "ugly": "\\\\(?:lor)\\b",
+          "pretty": "∨"
+        },
+        {
+          "ugly": "\\\\(?:lnot|neg)\\b|~(?!>)",
+          "pretty": "¬"
+        },
+        {
+          "ugly": "\\\\in\\b",
+          "pretty": "∈"
+        },
+        {
+          "ugly": "\\\\notin\\b",
+          "pretty": "∉"
+        },
+        {
+          "ugly": "\\\\subseteq\\b",
+          "pretty": "⊆"
+        },
+        {
+          "ugly": "\\\\(?:cup|union)\\b",
+          "pretty": "∪"
+        },
+        {
+          "ugly": "\\\\(?:cap|intersect)\\b",
+          "pretty": "∩"
+        },
+        {
+          "ugly": "\\\\(?:times|X)\\b",
+          "pretty": "×"
+        },
+        {
+          "ugly": "\\\\A\\b",
+          "pretty": "∀"
+        },
+        {
+          "ugly": "\\\\E\\b",
+          "pretty": "∃"
+        },
+        {
+          "ugly": "\\[\\]",
+          "pretty": "□"
+        },
+        {
+          "ugly": "<>",
+          "pretty": "◇"
+        },
+        {
+          "ugly": "~>",
+          "pretty": "↝"
+        },
+        {
+          "ugly": "\\|->",
+          "pretty": "↦"
+        },
+        {
+          "ugly": "(?<!\\|)->",
+          "pretty": "→"
+        },
+        {
+          "ugly": "<=|=<|\\\\leq\\b",
+          "pretty": "≤"
+        },
+        {
+          "ugly": ">=|\\\\geq\\b",
+          "pretty": "≥"
+        },
+        {
+          "ugly": "/=|#|\\\\neq\\b",
+          "pretty": "≠"
+        },
+        {
+          "ugly": "<<",
+          "pretty": "⟨"
+        },
+        {
+          "ugly": ">>",
+          "pretty": "⟩"
+        }
+      ]
+    }
+  ]
 }

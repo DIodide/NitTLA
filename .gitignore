@@ -15,3 +15,9 @@ states/
 
 # macOS
 .DS_Store
+
+# Generated TLA+ typesetting output
+*.pdf
+*.tex
+*.fls
+*.fdb_latexmk

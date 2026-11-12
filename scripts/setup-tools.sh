@@ -2,11 +2,11 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-# Upstream 1.8.0 prerelease, built 2026-10-28. Pin the asset ID as well as
+# Upstream 1.8.0 prerelease, built 2026-11-06. Pin the asset ID as well as
 # its checksum because the v1.8.0 tag is updated with new builds.
-version=1.8.0-20261028
-asset_id=683491413
-sha256=fc6878c603f0fdc18b9fe3e5bf51860cb90ab5b1154e3c371660c036d6bdd63e
+version=1.8.0-20261106
+asset_id=718777374
+sha256=e1f11b75c4b5bc4478ba0ac5cb6ae28e40a01b0016bc33e0aa97da22dfdbcd7f
 destination=.tools/tla2tools.jar
 mkdir -p .tools
 temporary=$(mktemp .tools/download.XXXXXX)
