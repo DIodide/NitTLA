@@ -1,11 +1,11 @@
 
+module Nit_hash = Hash
 open Core
-type hash = string
-[@@deriving sexp]
+module Hash = Nit_hash (* Core also defines Hash; use ours *)
 
 type t = {
-  tree : hash;
-  parents : hash list;
+  tree : Hash.t;
+  parents : Hash.t list;
   message : string
 }
 [@@deriving sexp]

@@ -22,3 +22,5 @@ let deseralize (contents : string) : t =
     | "tree" -> Tree (Tree.deseralize object_contents)
     | "commit" -> Commit (Commit.deseralize object_contents)
     | _ -> failwith "invalid contents type"
+
+  
