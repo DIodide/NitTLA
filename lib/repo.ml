@@ -4,7 +4,7 @@ type t = {
   refs : Refs.t;
 }
 
-let init (path : string) : t =
+let init (_ : string) : t = failwith "TODO"
    
 
 let commit (_ : t) (_ : string) : unit = failwith "TODO"
