@@ -5,4 +5,4 @@
 
 (package
  (name Nit)
- (depends ocaml dune core digestif))
+ (depends ocaml dune core core_unix digestif))

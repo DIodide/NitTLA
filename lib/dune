@@ -1,5 +1,5 @@
 (library
  (name Nit)
- (libraries core digestif.c)
+ (libraries core core_unix core_unix.sys_unix digestif.c)
  (flags (:standard -w -37-69))
  (preprocess (pps ppx_jane)))

@@ -4,6 +4,7 @@ depends: [
   "ocaml"
   "dune" {>= "3.17"}
   "core"
+  "core_unix"
   "digestif"
   "odoc" {with-doc}
 ]
