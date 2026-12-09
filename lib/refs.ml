@@ -1,7 +1,4 @@
-type t = {
-  head_file_path : string;
-  ref_branches_dir : string;
-}
+type t = { head_file_path : string; ref_branches_dir : string }
 
 let create (_ : string) : t = failwith "TODO"
 let current_branch (_ : t) : string = failwith "TODO"

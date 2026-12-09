@@ -1,6 +1,8 @@
 (library
  (name Nit)
  (libraries core core_unix core_unix.sys_unix digestif.c)
- (flags (:standard -w -37-69))
+ (flags
+  (:standard -w -37-69))
  (inline_tests)
- (preprocess (pps ppx_jane)))
+ (preprocess
+  (pps ppx_jane)))

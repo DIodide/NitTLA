@@ -3,9 +3,7 @@ type t = string
 let seralize (blob : t) : string = blob
 let deseralize (contents : string) : t = contents
 let equal = String.equal
-
-let%test "round_trip empty" =
-  String.equal (deseralize (seralize "")) ""
+let%test "round_trip empty" = String.equal (deseralize (seralize "")) ""
 
 let%test "round_trip text" =
   let blob = "hello, world\n" in

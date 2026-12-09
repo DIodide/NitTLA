@@ -1,7 +1,4 @@
-type t =
-  | Blob of Blob.t
-  | Tree of Tree.t
-  | Commit of Commit.t
+type t = Blob of Blob.t | Tree of Tree.t | Commit of Commit.t
 [@@deriving equal]
 
 let seralize (obj : t) : string =
@@ -11,26 +8,28 @@ let seralize (obj : t) : string =
   | Commit commit -> "commit\000" ^ Commit.seralize commit
 
 let deseralize (contents : string) : t =
-
-  let idx = match String.index_opt contents '\000' with
+  let idx =
+    match String.index_opt contents '\000' with
     | Some idx -> idx
-    | None -> failwith "invalid contents" in
-  
+    | None -> failwith "invalid contents"
+  in
+
   let contents_type = String.sub contents 0 idx in
-  let object_contents = String.sub contents (idx + 1) ((String.length contents) - idx -1) in
-  match contents_type with 
-    | "blob" -> Blob (Blob.deseralize object_contents)
-    | "tree" -> Tree (Tree.deseralize object_contents)
-    | "commit" -> Commit (Commit.deseralize object_contents)
-    | _ -> failwith "invalid contents type"
+  let object_contents =
+    String.sub contents (idx + 1) (String.length contents - idx - 1)
+  in
+  match contents_type with
+  | "blob" -> Blob (Blob.deseralize object_contents)
+  | "tree" -> Tree (Tree.deseralize object_contents)
+  | "commit" -> Commit (Commit.deseralize object_contents)
+  | _ -> failwith "invalid contents type"
 
 (* Blob.t, Tree.t and Commit.t are abstract outside their modules, so the
    fixtures are built by deserializing sexps. *)
 let sample_tree =
   Tree.deseralize "((children(((mode File)(name a.txt)(hash 1)))))"
 
-let sample_commit =
-  Commit.deseralize "((tree abc)(parents(p1))(message hi))"
+let sample_commit = Commit.deseralize "((tree abc)(parents(p1))(message hi))"
 
 let%test "round_trip blob" =
   let obj = Blob (Blob.deseralize "file contents\n") in
@@ -56,7 +55,10 @@ let%test "round trip keeps object kind" =
   | Tree _ | Commit _ -> false
 
 let%test "round trip kind not equal" =
-  not (equal (deseralize (seralize (Blob (Blob.deseralize "x")))) (Commit sample_commit))
+  not
+    (equal
+       (deseralize (seralize (Blob (Blob.deseralize "x"))))
+       (Commit sample_commit))
 
 let%test "deseralize missing header fails" =
   match deseralize "no header here" with
