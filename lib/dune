@@ -1,0 +1,5 @@
+(library
+ (name Nit)
+ (libraries core)
+ (flags (:standard -w -37-69))
+ (preprocess (pps ppx_jane)))
