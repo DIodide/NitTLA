@@ -21,3 +21,8 @@ states/
 *.tex
 *.fls
 *.fdb_latexmk
+
+# Local docs and OCaml/Dune build output
+docs/
+_opam/
+_build/

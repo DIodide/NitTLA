@@ -1,6 +1,7 @@
 {
   "recommendations": [
     "tlaplus.vscode-ide",
-    "colinmoldenhauer.prettify-symbols-mode-continued"
+    "colinmoldenhauer.prettify-symbols-mode-continued",
+    "ocamllabs.ocaml-platform"
   ]
 }
