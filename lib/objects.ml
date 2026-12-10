@@ -58,18 +58,12 @@ let%test "round_trip commit" =
 let%test "round trip keeps object kind" =
   (* a blob whose bytes look like a serialized tree must stay a blob *)
   let obj = Blob (Blob.deseralize (Tree.seralize sample_tree)) in
-  match round_trip obj with
-  | Blob _ -> true
-  | Tree _ | Commit _ -> false
+  match round_trip obj with Blob _ -> true | Tree _ | Commit _ -> false
 
 let%test "round trip kind not equal" =
-  not
-    (equal
-       (round_trip (Blob (Blob.deseralize "x")))
-       (Commit sample_commit))
+  not (equal (round_trip (Blob (Blob.deseralize "x"))) (Commit sample_commit))
 
 let%test "deseralize missing header fails" = fails "no header here"
-
 let%test "deseralize unknown kind fails" = fails "bogus\000data"
 
 (* ---------- behaviour beyond round trips ---------- *)
@@ -111,12 +105,8 @@ let%test "same object hashes the same" =
 
 let%test "deseralize empty string fails" = fails ""
 let%test "deseralize empty kind fails" = fails "\000x"
-
-let%test "deseralize kind is case sensitive" =
-  fails "Blob\000x"
-
-let%test "deseralize tree with empty body fails" =
-  fails "tree\000"
+let%test "deseralize kind is case sensitive" = fails "Blob\000x"
+let%test "deseralize tree with empty body fails" = fails "tree\000"
 
 let%test "deseralize commit with garbage body fails" =
   fails "commit\000not a commit"
