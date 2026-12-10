@@ -1,3 +1,7 @@
+module Nit_hash = Hash
+open Core
+module Hash = Nit_hash (* Core also defines Hash; use ours *)
+
 type t = Blob of Blob.t | Tree of Tree.t | Commit of Commit.t
 [@@deriving equal]
 
@@ -7,22 +11,21 @@ let seralize (obj : t) : string =
   | Tree tree -> "tree\000" ^ Tree.seralize tree
   | Commit commit -> "commit\000" ^ Commit.seralize commit
 
-let deseralize (contents : string) : t =
-  let idx =
-    match String.index_opt contents '\000' with
-    | Some idx -> idx
-    | None -> failwith "invalid contents"
+let deseralize (contents : string) : t Or_error.t =
+  let open Or_error.Let_syntax in
+  let%bind contents_type, object_contents =
+    match String.lsplit2 contents ~on:'\000' with
+    | Some pair -> Ok pair
+    | None -> Or_error.error_s [%message "object has no header"]
   in
 
-  let contents_type = String.sub contents 0 idx in
-  let object_contents =
-    String.sub contents (idx + 1) (String.length contents - idx - 1)
-  in
   match contents_type with
-  | "blob" -> Blob (Blob.deseralize object_contents)
-  | "tree" -> Tree (Tree.deseralize object_contents)
-  | "commit" -> Commit (Commit.deseralize object_contents)
-  | _ -> failwith "invalid contents type"
+  | "blob" -> Ok (Blob (Blob.deseralize object_contents))
+  | "tree" ->
+      Or_error.try_with (fun () -> Tree (Tree.deseralize object_contents))
+  | "commit" ->
+      Or_error.try_with (fun () -> Commit (Commit.deseralize object_contents))
+  | _ -> Or_error.error_s [%message "contents was not of valid type"]
 
 (* Blob.t, Tree.t and Commit.t are abstract outside their modules, so the
    fixtures are built by deserializing sexps. *)
@@ -31,41 +34,89 @@ let sample_tree =
 
 let sample_commit = Commit.deseralize "((tree abc)(parents(p1))(message hi))"
 
+(* deseralize now returns an Or_error.t: [round_trip] unwraps the Ok (raising,
+   and so failing the test, on Error) and [fails] checks for an Error. *)
+let round_trip obj = Or_error.ok_exn (deseralize (seralize obj))
+let fails contents = Result.is_error (deseralize contents)
+
 let%test "round_trip blob" =
   let obj = Blob (Blob.deseralize "file contents\n") in
-  equal (deseralize (seralize obj)) obj
+  equal (round_trip obj) obj
 
 let%test "round_trip blob containing nul" =
   let obj = Blob (Blob.deseralize "a\000b") in
-  equal (deseralize (seralize obj)) obj
+  equal (round_trip obj) obj
 
 let%test "round_trip tree" =
   let obj = Tree sample_tree in
-  equal (deseralize (seralize obj)) obj
+  equal (round_trip obj) obj
 
 let%test "round_trip commit" =
   let obj = Commit sample_commit in
-  equal (deseralize (seralize obj)) obj
+  equal (round_trip obj) obj
 
 let%test "round trip keeps object kind" =
   (* a blob whose bytes look like a serialized tree must stay a blob *)
   let obj = Blob (Blob.deseralize (Tree.seralize sample_tree)) in
-  match deseralize (seralize obj) with
+  match round_trip obj with
   | Blob _ -> true
   | Tree _ | Commit _ -> false
 
 let%test "round trip kind not equal" =
   not
     (equal
-       (deseralize (seralize (Blob (Blob.deseralize "x"))))
+       (round_trip (Blob (Blob.deseralize "x")))
        (Commit sample_commit))
 
-let%test "deseralize missing header fails" =
-  match deseralize "no header here" with
-  | _ -> false
-  | exception Failure _ -> true
+let%test "deseralize missing header fails" = fails "no header here"
 
-let%test "deseralize unknown kind fails" =
-  match deseralize "bogus\000data" with
-  | _ -> false
-  | exception Failure _ -> true
+let%test "deseralize unknown kind fails" = fails "bogus\000data"
+
+(* ---------- behaviour beyond round trips ---------- *)
+
+let blob s = Blob (Blob.deseralize s)
+
+let%test "blob header is exact" =
+  String.equal (seralize (blob "body")) "blob\000body"
+
+let%test "tree header prefix" =
+  String.is_prefix ~prefix:"tree\000" (seralize (Tree sample_tree))
+
+let%test "commit header prefix" =
+  String.is_prefix ~prefix:"commit\000" (seralize (Commit sample_commit))
+
+let%test "round_trip empty blob" =
+  String.equal (seralize (blob "")) "blob\000"
+  && equal (Or_error.ok_exn (deseralize "blob\000")) (blob "")
+
+let%test "only the first nul ends the header" =
+  equal (Or_error.ok_exn (deseralize "blob\000a\000b\000")) (blob "a\000b\000")
+
+let%test "equal is reflexive" = equal (Tree sample_tree) (Tree sample_tree)
+
+let%test "different kinds are never equal" =
+  not (equal (Tree sample_tree) (Commit sample_commit))
+
+let%test "same body, different kind, different hash" =
+  let body = Tree.seralize sample_tree in
+  not
+    (Hash.equal
+       (Hash.of_contents (seralize (blob body)))
+       (Hash.of_contents (seralize (Tree sample_tree))))
+
+let%test "same object hashes the same" =
+  Hash.equal
+    (Hash.of_contents (seralize (Commit sample_commit)))
+    (Hash.of_contents (seralize (Commit sample_commit)))
+
+let%test "deseralize empty string fails" = fails ""
+let%test "deseralize empty kind fails" = fails "\000x"
+
+let%test "deseralize kind is case sensitive" =
+  fails "Blob\000x"
+
+let%test "deseralize tree with empty body fails" =
+  fails "tree\000"
+
+let%test "deseralize commit with garbage body fails" =
+  fails "commit\000not a commit"
