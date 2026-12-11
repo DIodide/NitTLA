@@ -12,18 +12,18 @@ type t = { children : node list } [@@deriving sexp, equal]
 let create (children : node list) : t = { children }
 let children (t : t) : node list = t.children
 
-let seralize (tree : t) : string = sexp_of_t tree |> Sexp.to_string
-let deseralize (contents : string) : t = Sexp.of_string contents |> t_of_sexp
+let serialize (tree : t) : string = sexp_of_t tree |> Sexp.to_string
+let deserialize (contents : string) : t = Sexp.of_string contents |> t_of_sexp
 
 (* Testing *)
 let%test "round_trip empty" =
-  equal (deseralize (seralize { children = [] })) { children = [] }
+  equal (deserialize (serialize { children = [] })) { children = [] }
 
 let%test "round_trip non empty" =
   let tree =
     { children = [ { mode = File; name = "name"; hash = Hash.of_string "1" } ] }
   in
-  equal (deseralize (seralize tree)) tree
+  equal (deserialize (serialize tree)) tree
 
 let%test "round trip mode not equal" =
   let tree1 =
@@ -35,7 +35,7 @@ let%test "round trip mode not equal" =
         [ { mode = Executable; name = "name"; hash = Hash.of_string "1" } ];
     }
   in
-  not (equal (deseralize (seralize tree1)) tree2)
+  not (equal (deserialize (serialize tree1)) tree2)
 
 let%test "round trip name not equal" =
   let tree1 =
@@ -46,7 +46,7 @@ let%test "round trip name not equal" =
       children = [ { mode = File; name = "name1"; hash = Hash.of_string "1" } ];
     }
   in
-  not (equal (deseralize (seralize tree1)) tree2)
+  not (equal (deserialize (serialize tree1)) tree2)
 
 let%test "round trip hash not equal" =
   let tree1 =
@@ -57,7 +57,7 @@ let%test "round trip hash not equal" =
       children = [ { mode = File; name = "name"; hash = Hash.of_string "12" } ];
     }
   in
-  not (equal (deseralize (seralize tree1)) tree2)
+  not (equal (deserialize (serialize tree1)) tree2)
 
 (* ---------- behaviour beyond round trips ---------- *)
 
@@ -77,17 +77,17 @@ let sample =
 (* Pins the on-disk format: if this changes, every existing tree hash
    changes too. *)
 let%expect_test "serialized format" =
-  print_endline (seralize sample);
+  print_endline (serialize sample);
   [%expect
     {| ((children(((mode File)(name README.md)(hash h1))((mode Executable)(name run.sh)(hash h2))((mode Directory)(name lib)(hash h3))))) |}]
 
-let%test "seralize is deterministic" =
-  String.equal (seralize sample) (seralize sample)
+let%test "serialize is deterministic" =
+  String.equal (serialize sample) (serialize sample)
 
 let%test "round_trip every mode" =
   List.for_all [ File; Executable; Directory ] ~f:(fun mode ->
       let t = { children = [ node ~mode "x" "h" ] } in
-      equal (deseralize (seralize t)) t)
+      equal (deserialize (serialize t)) t)
 
 let%test "child order matters" =
   not (equal sample { children = List.rev sample.children })
@@ -105,32 +105,32 @@ let%test "round_trip awkward names" =
         ];
     }
   in
-  equal (deseralize (seralize t)) t
+  equal (deserialize (serialize t)) t
 
 let%test "round_trip many children" =
   let t =
     { children = List.init 1000 ~f:(fun i -> node (Int.to_string i) "h") }
   in
-  equal (deseralize (seralize t)) t
+  equal (deserialize (serialize t)) t
 
 let%test "equal is reflexive" = equal sample sample
 
 let%test "empty tree differs from non empty" =
   not (equal { children = [] } sample)
 
-let%test "deseralize empty string fails" = raises (fun () -> deseralize "")
+let%test "deserialize empty string fails" = raises (fun () -> deserialize "")
 
-let%test "deseralize unknown mode fails" =
-  raises (fun () -> deseralize "((children(((mode Symlink)(name a)(hash h)))))")
+let%test "deserialize unknown mode fails" =
+  raises (fun () -> deserialize "((children(((mode Symlink)(name a)(hash h)))))")
 
-let%test "deseralize missing hash fails" =
-  raises (fun () -> deseralize "((children(((mode File)(name a)))))")
+let%test "deserialize missing hash fails" =
+  raises (fun () -> deserialize "((children(((mode File)(name a)))))")
 
-let%test "deseralize child that is not a record fails" =
-  raises (fun () -> deseralize "((children(a b c)))")
+let%test "deserialize child that is not a record fails" =
+  raises (fun () -> deserialize "((children(a b c)))")
 
-let%test "deseralize trailing garbage fails" =
-  raises (fun () -> deseralize (seralize sample ^ "()"))
+let%test "deserialize trailing garbage fails" =
+  raises (fun () -> deserialize (serialize sample ^ "()"))
 
 let%test "changing a child hash changes the tree hash" =
   let changed =
@@ -138,5 +138,5 @@ let%test "changing a child hash changes the tree hash" =
   in
   not
     (Hash.equal
-       (Hash.of_contents (seralize sample))
-       (Hash.of_contents (seralize changed)))
+       (Hash.of_contents (serialize sample))
+       (Hash.of_contents (serialize changed)))

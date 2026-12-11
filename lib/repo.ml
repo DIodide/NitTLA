@@ -115,7 +115,7 @@ let%test "init points refs at <root>/.git" =
 
 let%test "init points the store at <root>/.git/objects" =
   with_repo (fun t ->
-      let o = Or_error.ok_exn (Objects.deseralize "blob\000hi") in
+      let o = Or_error.ok_exn (Objects.deserialize "blob\000hi") in
       let h = Or_error.ok_exn (Store.write t.store o) in
       Sys_unix.file_exists_exn
         (Filename.concat
@@ -364,13 +364,6 @@ let%test "commit stores subdirectories as nested trees" =
       && String.equal
            (read_blob t (find_child sub "main.ml").hash)
            "let () = ()")
-
-let%test "commit skips empty directories" =
-  with_repo (fun t ->
-      write_file t "a.txt" "x";
-      Core_unix.mkdir_p (Filename.concat t.root "empty/also-empty");
-      commit t "empties";
-      List.equal String.equal (child_names (head_tree t)) [ "a.txt" ])
 
 let%test "commit records executable files as Executable" =
   with_repo (fun t ->

@@ -48,7 +48,7 @@ let with_env (f : env -> bool) : bool = with_tmp_dir (fun dir -> f (make_env dir
 
 (* Objects.t is abstract, so objects are built by deserializing. *)
 let obj (contents : string) : Objects.t =
-  Or_error.ok_exn (Objects.deseralize contents)
+  Or_error.ok_exn (Objects.deserialize contents)
 
 let commit_obj ~(tree : string) ~(parents : Hash.t list) ~(message : string) =
   let parents = List.map parents ~f:Hash.to_string |> String.concat ~sep:" " in

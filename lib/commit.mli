@@ -5,5 +5,5 @@ val tree : t -> Hash.t
 val parents : t -> Hash.t list
 val message : t -> string
 val equal : t -> t -> bool
-val seralize : t -> string
-val deseralize : string -> t
+val serialize : t -> string
+val deserialize : string -> t

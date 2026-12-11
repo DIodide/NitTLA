@@ -14,7 +14,7 @@ let exists (t : t) (obj_hash : Hash.t) : bool =
   Sys_unix.file_exists_exn (object_path t obj_hash)
 
 let write (t : t) (obj : Objects.t) : Hash.t Or_error.t =
-  let contents = Objects.seralize obj in
+  let contents = Objects.serialize obj in
   let obj_hash = Hash.of_contents contents in
   let open Or_error.Let_syntax in
   let%map () =
@@ -35,7 +35,7 @@ let read (t : t) (obj_hash : Hash.t) : Objects.t Or_error.t =
         Or_error.try_with (fun () ->
             In_channel.read_all (object_path t obj_hash))
   in
-  Objects.deseralize contents
+  Objects.deserialize contents
 
 (* Testing *)
 
@@ -53,7 +53,7 @@ let with_store (f : t -> bool) : bool =
 
 (* Objects.t is abstract here, so fixtures are built by deserializing. *)
 let obj (contents : string) : Objects.t =
-  Or_error.ok_exn (Objects.deseralize contents)
+  Or_error.ok_exn (Objects.deserialize contents)
 
 let blob s = obj ("blob\000" ^ s)
 let sample_tree =
@@ -80,7 +80,7 @@ let%test "write returns the hash of the serialized object" =
       let o = blob "hash me" in
       Hash.equal
         (Or_error.ok_exn (write t o))
-        (Hash.of_contents (Objects.seralize o)))
+        (Hash.of_contents (Objects.serialize o)))
 
 let%test "object file is named by hash and holds the serialized bytes" =
   with_store (fun t ->
@@ -89,12 +89,12 @@ let%test "object file is named by hash and holds the serialized bytes" =
       let path = Filename.concat t.objects_dir (Hash.to_string h) in
       String.equal
         (In_channel.read_all path)
-        (Objects.seralize o))
+        (Objects.serialize o))
 
 let%test "exists is false before write and true after" =
   with_store (fun t ->
       let o = blob "x" in
-      let h = Hash.of_contents (Objects.seralize o) in
+      let h = Hash.of_contents (Objects.serialize o) in
       let before = exists t h in
       ignore (Or_error.ok_exn (write t o) : Hash.t);
       (not before) && exists t h)
@@ -136,7 +136,7 @@ let%test "read of a corrupted object file is an error" =
 let%test "write skips an object whose file already exists" =
   with_store (fun t ->
       let o = blob "keep" in
-      let h = Hash.of_contents (Objects.seralize o) in
+      let h = Hash.of_contents (Objects.serialize o) in
       Out_channel.write_all (object_path t h) ~data:"sentinel";
       let h' = Or_error.ok_exn (write t o) in
       Hash.equal h h'
