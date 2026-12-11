@@ -1,5 +1,8 @@
 type t = string
 
+let create (contents : string) : t = contents
+let contents (blob : t) : string = blob
+
 let seralize (blob : t) : string = blob
 let deseralize (contents : string) : t = contents
 let equal = String.equal
