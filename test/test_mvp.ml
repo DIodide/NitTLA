@@ -17,24 +17,20 @@ let rec remove_tree (path : string) : unit =
   else Sys_unix.remove path
 
 (* A project on disk plus outside views of its refs and object store, opened
-   on the same .git directory that Repo uses. *)
+   on the same .nit directory that Repo uses. *)
 type env = { root : string; repo : Repo.t; refs : Refs.t; store : Store.t }
 
-let git_dir root = Filename.concat root ".git"
-let objects_dir root = Filename.concat (git_dir root) "objects"
-let heads_dir root = Filename.concat (Filename.concat (git_dir root) "refs") "heads"
+let nit_dir root = Filename.concat root Repo.dir_name
+let objects_dir root = Filename.concat (nit_dir root) "objects"
+let heads_dir root = Filename.concat (Filename.concat (nit_dir root) "refs") "heads"
 
-(* Repo.init does not create the layout yet, so lay out .git/objects,
-   .git/refs/heads and HEAD -> main before opening the repo. *)
+(* Repo.init lays out .nit/objects, .nit/refs/heads and HEAD -> main. *)
 let make_env (root : string) : env =
-  Core_unix.mkdir_p (objects_dir root);
-  Core_unix.mkdir_p (heads_dir root);
-  let refs = Refs.create (git_dir root) in
-  Refs.set_head refs "main";
+  let repo = Repo.init root in
   {
     root;
-    repo = Repo.init root;
-    refs;
+    repo;
+    refs = Refs.create (nit_dir root);
     store = Store.create (objects_dir root);
   }
 
@@ -174,7 +170,7 @@ let%test "state persists on disk across a fresh init of the same root" =
       Repo.switch env.repo "feature";
       let reopened = Repo.init env.root in
       Repo.switch reopened "main";
-      let refs = Refs.create (git_dir env.root) in
+      let refs = Refs.create (nit_dir env.root) in
       String.equal (Refs.current_branch refs) "main"
       && hash_opt_equal (Refs.get_branch_tip refs "feature") (Some root)
       && Store.exists (Store.create (objects_dir env.root)) root)

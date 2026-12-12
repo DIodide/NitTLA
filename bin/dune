@@ -1,4 +1,4 @@
 (executable
  (name main)
  (public_name Nit)
- (libraries Nit core))
+ (libraries Nit core core_unix core_unix.sys_unix))

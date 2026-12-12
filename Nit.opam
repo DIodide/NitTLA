@@ -6,6 +6,7 @@ depends: [
   "core"
   "core_unix"
   "digestif"
+  "ppx_jane"
   "odoc" {with-doc}
 ]
 build: [

@@ -1,6 +1,6 @@
 module Nit_hash = Hash
 open Core
-module Hash = Nit_hash (* Core also defines Hash; use ours *)
+module Hash = Nit_hash 
 
 type t = Blob of Blob.t | Tree of Tree.t | Commit of Commit.t
 [@@deriving equal]
@@ -27,15 +27,11 @@ let deserialize (contents : string) : t Or_error.t =
       Or_error.try_with (fun () -> Commit (Commit.deserialize object_contents))
   | _ -> Or_error.error_s [%message "contents was not of valid type"]
 
-(* Blob.t, Tree.t and Commit.t are abstract outside their modules, so the
-   fixtures are built by deserializing sexps. *)
 let sample_tree =
   Tree.deserialize "((children(((mode File)(name a.txt)(hash 1)))))"
 
 let sample_commit = Commit.deserialize "((tree abc)(parents(p1))(message hi))"
 
-(* deserialize now returns an Or_error.t: [round_trip] unwraps the Ok (raising,
-   and so failing the test, on Error) and [fails] checks for an Error. *)
 let round_trip obj = Or_error.ok_exn (deserialize (serialize obj))
 let fails contents = Result.is_error (deserialize contents)
 

@@ -4,13 +4,17 @@ module Hash = Nit_hash
 
 type t = { root : string; store : Store.t; refs : Refs.t }
 
+let dir_name = ".nit"
+
 let init (root : string) : t =
-  let nit_base_dir = Filename.concat root ".git" in
-  {
-    root = root;
-    store = Store.create (Filename.concat nit_base_dir "objects");
-    refs = Refs.create nit_base_dir;
-  }
+  let nit_base_dir = Filename.concat root dir_name in
+  let objects_dir = Filename.concat nit_base_dir "objects" in
+  Core_unix.mkdir_p objects_dir;
+  Core_unix.mkdir_p (Filename.concat (Filename.concat nit_base_dir "refs") "heads");
+  let refs = Refs.create nit_base_dir in
+  if not (Sys_unix.file_exists_exn (Filename.concat nit_base_dir "HEAD")) then
+    Refs.set_head refs "main";
+  { root; store = Store.create objects_dir; refs }
 
 let commit (t : t) (msg : string) : unit =
   let branch = Refs.current_branch t.refs in
@@ -18,7 +22,7 @@ let commit (t : t) (msg : string) : unit =
   let rec write_tree (dir : string) : Hash.t =
     let children =
       Sys_unix.ls_dir dir
-      |> List.filter ~f:(fun name -> not (String.equal name ".git"))
+      |> List.filter ~f:(fun name -> not (String.equal name dir_name))
       |> List.sort ~compare:String.compare
       |> List.map ~f:(fun name ->
         let path = Filename.concat dir name in
@@ -71,24 +75,15 @@ let rec remove_tree (path : string) : unit =
     Core_unix.rmdir path)
   else Sys_unix.remove path
 
-let git_dir (t : t) : string = Filename.concat t.root ".git"
+let nit_dir (t : t) : string = Filename.concat t.root dir_name
 
-(* [init] only computes paths, so each test lays out .git/objects,
-   .git/refs/heads and a HEAD pointing at main itself. The temp directory is
-   removed afterwards. *)
-let with_repo (f : t -> bool) : bool =
-  let dir =
-    Core_unix.mkdtemp (Filename.concat Filename.temp_dir_name "nit-repo")
-  in
-  Exn.protect
-    ~f:(fun () ->
-      let t = init dir in
-      Core_unix.mkdir_p (Filename.concat (git_dir t) "objects");
-      Core_unix.mkdir_p
-        (Filename.concat (Filename.concat (git_dir t) "refs") "heads");
-      Refs.set_head t.refs "main";
-      f t)
-    ~finally:(fun () -> remove_tree dir)
+(* Each test gets a fresh temp directory, removed afterwards. *)
+let with_tmp_dir (f : string -> bool) : bool =
+  let dir = Core_unix.mkdtemp (Filename.concat Filename.temp_dir_name "nit-repo") in
+  Exn.protect ~f:(fun () -> f dir) ~finally:(fun () -> remove_tree dir)
+
+(* A repo freshly initialised in its own temp directory. *)
+let with_repo (f : t -> bool) : bool = with_tmp_dir (fun dir -> f (init dir))
 
 let h1 = Hash.of_contents "first"
 let h2 = Hash.of_contents "second"
@@ -104,22 +99,67 @@ let sorted (l : string list) : string list = List.sort l ~compare:String.compare
 (* init *)
 
 let%test "init keeps the root it was given" =
-  String.equal (init "/some/project").root "/some/project"
+  with_tmp_dir (fun dir -> String.equal (init dir).root dir)
 
-let%test "init points refs at <root>/.git" =
+let%test "init creates the objects and refs/heads directories" =
+  with_repo (fun t ->
+      Sys_unix.is_directory_exn (Filename.concat (nit_dir t) "objects")
+      && Sys_unix.is_directory_exn
+           (Filename.concat (Filename.concat (nit_dir t) "refs") "heads"))
+
+let%test "init points HEAD at main" =
+  with_repo (fun t ->
+      String.equal (Refs.current_branch t.refs) "main"
+      && String.equal
+           (In_channel.read_all (Filename.concat (nit_dir t) "HEAD"))
+           "ref: main")
+
+let%test "init creates no branches" =
+  with_repo (fun t ->
+      List.is_empty (Refs.list_branches t.refs)
+      && Option.is_none (Refs.get_head_commit t.refs))
+
+let%test "init creates a root directory that does not exist yet" =
+  with_tmp_dir (fun dir ->
+      let root = Filename.concat dir "new-project" in
+      let t = init root in
+      String.equal (Refs.current_branch t.refs) "main")
+
+let%test "a second init keeps HEAD on the branch it was on" =
   with_repo (fun t ->
       Refs.set_branch t.refs "main" h1;
-      let outside = Refs.create (git_dir t) in
+      Refs.set_branch t.refs "feature" h1;
+      Refs.set_head t.refs "feature";
+      let t' = init t.root in
+      String.equal (Refs.current_branch t'.refs) "feature")
+
+let%test "a second init keeps stored objects" =
+  with_repo (fun t ->
+      let o = Or_error.ok_exn (Objects.deserialize "blob\000kept") in
+      let h = Or_error.ok_exn (Store.write t.store o) in
+      let t' = init t.root in
+      Store.exists t'.store h)
+
+let%test "commit works straight after init on a fresh directory" =
+  with_repo (fun t ->
+      Out_channel.write_all (Filename.concat t.root "a.txt") ~data:"hi";
+      commit t "first";
+      Option.is_some (Refs.get_branch_tip t.refs "main"))
+
+let%test "init points refs at <root>/.nit" =
+  with_repo (fun t ->
+      Refs.set_branch t.refs "main" h1;
+      let outside = Refs.create (nit_dir t) in
       String.equal (Refs.current_branch outside) "main"
       && hash_opt_equal (Refs.get_branch_tip outside "main") (Some h1))
 
-let%test "init points the store at <root>/.git/objects" =
+let%test "init points the store at <root>/.nit/objects" =
   with_repo (fun t ->
       let o = Or_error.ok_exn (Objects.deserialize "blob\000hi") in
       let h = Or_error.ok_exn (Store.write t.store o) in
       Sys_unix.file_exists_exn
         (Filename.concat
-           (Filename.concat (git_dir t) "objects")
+           (Filename.concat (nit_dir t) "objects")
            (Hash.to_string h)))
 
 let%test "a second init on the same root sees the same refs" =
@@ -346,11 +386,11 @@ let%test "commit lists tree entries sorted by name" =
       commit t "sorted";
       List.equal String.equal (child_names (head_tree t)) [ "a"; "b"; "c" ])
 
-let%test "commit does not snapshot .git" =
+let%test "commit does not snapshot .nit" =
   with_repo (fun t ->
       write_file t "a.txt" "x";
-      commit t "no git";
-      not (List.mem (child_names (head_tree t)) ".git" ~equal:String.equal))
+      commit t "no nit";
+      not (List.mem (child_names (head_tree t)) dir_name ~equal:String.equal))
 
 let%test "commit stores subdirectories as nested trees" =
   with_repo (fun t ->

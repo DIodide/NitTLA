@@ -7,8 +7,7 @@ type t = { head_file_path : string; ref_branches_dir : string }
 let create (nit_base_path : string) : t =
   {
     head_file_path = Filename.concat nit_base_path "HEAD";
-    ref_branches_dir =
-      Filename.concat (Filename.concat nit_base_path "refs") "heads";
+    ref_branches_dir = Filename.concat (Filename.concat nit_base_path "refs") "heads";
   }
 
 let list_branches (t : t) : string list = Sys_unix.ls_dir t.ref_branches_dir
@@ -101,9 +100,9 @@ let sorted (l : string list) : string list = List.sort l ~compare:String.compare
 (* create *)
 
 let%test "create puts HEAD and refs/heads under the base path" =
-  let t = create "/base/.git" in
-  String.equal t.head_file_path "/base/.git/HEAD"
-  && String.equal t.ref_branches_dir "/base/.git/refs/heads"
+  let t = create "/base/.nit" in
+  String.equal t.head_file_path "/base/.nit/HEAD"
+  && String.equal t.ref_branches_dir "/base/.nit/refs/heads"
 
 (* current_branch *)
 
