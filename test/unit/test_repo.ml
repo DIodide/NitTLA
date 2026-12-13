@@ -121,78 +121,118 @@ let%test "branch can create several branches from one commit" =
 
 (* switch *)
 
+let store_commit (env : env) (message : string) : Hash.t =
+  let tree = Or_error.ok_exn (Store.write env.store (Tree (Tree.create []))) in
+  let c = Commit.create ~tree ~parents:[] ~message in
+  Or_error.ok_exn (Store.write env.store (Commit c))
+
 let%test "switch moves HEAD to an existing branch" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
-      Refs.set_branch env.refs "dev" h2;
+      let c1 = store_commit env "c1" in
+      let c2 = store_commit env "c2" in
+      Refs.set_branch env.refs "main" c1;
+      Refs.set_branch env.refs "dev" c2;
       Repo.switch env.repo "dev";
       String.equal (Refs.current_branch env.refs) "dev")
 
 let%test "switch makes the HEAD commit the new branch's tip" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
-      Refs.set_branch env.refs "dev" h2;
+      let c1 = store_commit env "c1" in
+      let c2 = store_commit env "c2" in
+      Refs.set_branch env.refs "main" c1;
+      Refs.set_branch env.refs "dev" c2;
       Repo.switch env.repo "dev";
-      hash_opt_equal (Refs.get_head_commit env.refs) (Some h2))
+      hash_opt_equal (Refs.get_head_commit env.refs) (Some c2))
 
 let%test "switch does not change any branch tips" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
-      Refs.set_branch env.refs "dev" h2;
+      let c1 = store_commit env "c1" in
+      let c2 = store_commit env "c2" in
+      Refs.set_branch env.refs "main" c1;
+      Refs.set_branch env.refs "dev" c2;
       Repo.switch env.repo "dev";
-      hash_opt_equal (Refs.get_branch_tip env.refs "main") (Some h1)
-      && hash_opt_equal (Refs.get_branch_tip env.refs "dev") (Some h2))
+      hash_opt_equal (Refs.get_branch_tip env.refs "main") (Some c1)
+      && hash_opt_equal (Refs.get_branch_tip env.refs "dev") (Some c2))
 
 let%test "switch to a missing branch fails" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
+      Refs.set_branch env.refs "main" (store_commit env "c1");
       raises (fun () -> Repo.switch env.repo "nope"))
 
 let%test "switch to a missing branch leaves HEAD unchanged" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
+      Refs.set_branch env.refs "main" (store_commit env "c1");
       ignore (raises (fun () -> Repo.switch env.repo "nope") : bool);
       String.equal (Refs.current_branch env.refs) "main")
 
 let%test "switch to a missing branch does not create it" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
+      Refs.set_branch env.refs "main" (store_commit env "c1");
       ignore (raises (fun () -> Repo.switch env.repo "nope") : bool);
       not (Refs.branch_exists env.refs "nope"))
 
 let%test "switch to the current branch keeps HEAD there" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
+      Refs.set_branch env.refs "main" (store_commit env "c1");
       Repo.switch env.repo "main";
       String.equal (Refs.current_branch env.refs) "main")
 
 let%test "switch back and forth follows each branch" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
-      Refs.set_branch env.refs "dev" h2;
+      let c1 = store_commit env "c1" in
+      let c2 = store_commit env "c2" in
+      Refs.set_branch env.refs "main" c1;
+      Refs.set_branch env.refs "dev" c2;
       Repo.switch env.repo "dev";
       let on_dev = Refs.get_head_commit env.refs in
       Repo.switch env.repo "main";
-      hash_opt_equal on_dev (Some h2)
-      && hash_opt_equal (Refs.get_head_commit env.refs) (Some h1))
+      hash_opt_equal on_dev (Some c2)
+      && hash_opt_equal (Refs.get_head_commit env.refs) (Some c1))
+
+let%test "switch updates working directory files to match the target branch" =
+  with_env (fun env ->
+      write_file env "shared.txt" "v1";
+      Repo.commit env.repo "base";
+      Repo.branch env.repo "feature";
+      write_file env "shared.txt" "main-v2";
+      write_file env "only-main.txt" "m";
+      Repo.commit env.repo "main update";
+      Repo.switch env.repo "feature";
+      let shared = In_channel.read_all (Filename.concat env.root "shared.txt") in
+      let has_only_main =
+        Sys_unix.file_exists_exn (Filename.concat env.root "only-main.txt")
+      in
+      Repo.switch env.repo "main";
+      let back_shared =
+        In_channel.read_all (Filename.concat env.root "shared.txt")
+      in
+      let back_only_main =
+        Sys_unix.file_exists_exn (Filename.concat env.root "only-main.txt")
+      in
+      String.equal shared "v1" && (not has_only_main)
+      && String.equal back_shared "main-v2"
+      && back_only_main)
 
 (* branch and switch together *)
 
 let%test "branch then switch lands on the same commit" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
+      let c1 = store_commit env "c1" in
+      Refs.set_branch env.refs "main" c1;
       Repo.branch env.repo "feature";
       Repo.switch env.repo "feature";
       String.equal (Refs.current_branch env.refs) "feature"
-      && hash_opt_equal (Refs.get_head_commit env.refs) (Some h1))
+      && hash_opt_equal (Refs.get_head_commit env.refs) (Some c1))
 
 let%test "branch after switch starts from the switched-to branch" =
   with_env (fun env ->
-      Refs.set_branch env.refs "main" h1;
-      Refs.set_branch env.refs "dev" h2;
+      let c1 = store_commit env "c1" in
+      let c2 = store_commit env "c2" in
+      Refs.set_branch env.refs "main" c1;
+      Refs.set_branch env.refs "dev" c2;
       Repo.switch env.repo "dev";
       Repo.branch env.repo "from-dev";
-      hash_opt_equal (Refs.get_branch_tip env.refs "from-dev") (Some h2))
+      hash_opt_equal (Refs.get_branch_tip env.refs "from-dev") (Some c2))
 
 (* commit *)
 

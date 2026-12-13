@@ -55,9 +55,6 @@ let%test "fast-forward advances HEAD ref without creating a new commit and updat
       Repo.commit env.repo "c2";
       let c2 = Option.value_exn (Refs.get_branch_tip env.refs "main") in
       Repo.switch env.repo "topic";
-      (* simulate working tree still at c1 *)
-      write_file env "a.txt" "v1";
-      remove_disk env "b.txt";
       Repo.merge env.repo "main";
       hash_opt_equal (Refs.get_branch_tip env.refs "topic") (Some c2)
       && String.equal (Refs.current_branch env.refs) "topic"
@@ -71,17 +68,13 @@ let%test "3-way merge creates 2-parent commit and updates working directory" =
       write_file env "base.txt" "base";
       Repo.commit env.repo "base";
       Repo.branch env.repo "topic";
-      (* main adds main.txt *)
       write_file env "main.txt" "from main";
       Repo.commit env.repo "main work";
       let main_tip = Option.value_exn (Refs.get_branch_tip env.refs "main") in
-      (* topic resets disk to base and adds topic.txt *)
       Repo.switch env.repo "topic";
-      remove_disk env "main.txt";
       write_file env "topic.txt" "from topic";
       Repo.commit env.repo "topic work";
       let topic_tip = Option.value_exn (Refs.get_branch_tip env.refs "topic") in
-      (* merge main into topic *)
       Repo.merge env.repo "main";
       let merged = head_commit env in
       List.equal Hash.equal (Commit.parents merged) [ topic_tip; main_tip ]
@@ -96,14 +89,10 @@ let%test "3-way merge combines nested directories, deletions, and executable mod
       write_file env "old.txt" "drop me";
       Repo.commit env.repo "base";
       Repo.branch env.repo "topic";
-      (* main deletes old.txt and adds src/a.ml *)
       remove_disk env "old.txt";
       write_file env "src/a.ml" "let a = 1";
       Repo.commit env.repo "main changes";
-      (* topic restores base, adds src/b.ml and executable run.sh *)
       Repo.switch env.repo "topic";
-      remove_disk env "src/a.ml";
-      write_file env "old.txt" "drop me";
       write_file env "src/b.ml" "let b = 2";
       write_file env "run.sh" ~perm:0o755 "#!/bin/sh";
       Repo.commit env.repo "topic changes";

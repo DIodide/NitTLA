@@ -6,6 +6,7 @@ module Commit = Nit.Commit
 module Objects = Nit.Objects
 module Store = Nit.Store
 module Refs = Nit.Refs
+module Worktree = Nit.Worktree
 module Repo = Nit.Repo
 
 (* Removes [path] and everything under it. *)

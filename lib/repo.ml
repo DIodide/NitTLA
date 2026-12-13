@@ -20,45 +20,25 @@ let init (root : string) : t =
 let commit (t : t) (msg : string) : unit =
   let branch = Refs.current_branch t.refs in
   let parents = Option.to_list (Refs.get_branch_tip t.refs branch) in
-  let rec write_tree (dir : string) : Hash.t =
-    let children =
-      Sys_unix.ls_dir dir
-      |> List.filter ~f:(fun name -> not (String.equal name dir_name))
-      |> List.sort ~compare:String.compare
-      |> List.map ~f:(fun name ->
-             let path = Filename.concat dir name in
-             let mode, hash =
-               if Sys_unix.is_directory_exn path then
-                 (Tree.Directory, write_tree path)
-               else
-                 let mode =
-                   if (Core_unix.stat path).st_perm land 0o111 <> 0 then
-                     Tree.Executable
-                   else Tree.File
-                 in
-                 let contents = In_channel.read_all path in
-                 ( mode,
-                   Or_error.ok_exn
-                     (Store.write t.store (Objects.Blob (Blob.create contents)))
-                 )
-             in
-             ({ mode; name; hash } : Tree.node))
-    in
-    Or_error.ok_exn (Store.write t.store (Objects.Tree (Tree.create children)))
-  in
-  let tree = write_tree t.root in
+  let tree = Worktree.snapshot ~root:t.root ~ignore_dir:dir_name t.store in
   let commit = Commit.create ~tree ~parents ~message:msg in
   let hash = Or_error.ok_exn (Store.write t.store (Objects.Commit commit)) in
   Refs.set_branch t.refs branch hash
 
 let switch (t : t) (branch : string) : unit =
-  let branch_exists = Refs.branch_exists t.refs branch in
-  if branch_exists then Refs.set_head t.refs branch
-  else failwith "branch does not exist"
+  match Refs.get_branch_tip t.refs branch with
+  | None -> failwith "branch does not exist"
+  | Some tip ->
+      let tree =
+        match Or_error.ok_exn (Store.read t.store tip) with
+        | Objects.Commit c -> Commit.tree c
+        | _ -> failwith "expected commit"
+      in
+      Refs.set_head t.refs branch;
+      Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree
 
 let branch (t : t) (branch : string) : unit =
-  let branch_exists = Refs.branch_exists t.refs branch in
-  if branch_exists then ()
+  if Refs.branch_exists t.refs branch then ()
   else
     match Refs.get_head_commit t.refs with
     | Some h -> Refs.set_branch t.refs branch h
@@ -69,41 +49,6 @@ let merge (t : t) (other_branch : string) : unit =
     match Or_error.ok_exn (Store.read t.store h) with
     | Objects.Commit c -> c
     | _ -> failwith "expected commit"
-  in
-  let read_tree (h : Hash.t) : Tree.t =
-    match Or_error.ok_exn (Store.read t.store h) with
-    | Objects.Tree tree -> tree
-    | _ -> failwith "expected tree"
-  in
-  let checkout_tree (tree_hash : Hash.t) : unit =
-    let rec rm path =
-      if Sys_unix.is_directory_exn path then (
-        List.iter (Sys_unix.ls_dir path) ~f:(fun name ->
-            rm (Filename.concat path name));
-        Core_unix.rmdir path)
-      else Sys_unix.remove path
-    in
-    Sys_unix.ls_dir t.root
-    |> List.filter ~f:(fun name -> not (String.equal name dir_name))
-    |> List.iter ~f:(fun name -> rm (Filename.concat t.root name));
-    let rec write_dir dir hash =
-      List.iter
-        (Tree.children (read_tree hash))
-        ~f:(fun ({ mode; name; hash } : Tree.node) ->
-          let path = Filename.concat dir name in
-          match mode with
-          | Tree.Directory ->
-              Core_unix.mkdir_p path;
-              write_dir path hash
-          | Tree.File | Tree.Executable -> (
-              match Or_error.ok_exn (Store.read t.store hash) with
-              | Objects.Blob blob ->
-                  Out_channel.write_all path ~data:(Blob.contents blob);
-                  if Tree.equal_mode mode Tree.Executable then
-                    Core_unix.chmod path ~perm:0o755
-              | _ -> failwith "expected blob"))
-    in
-    write_dir t.root tree_hash
   in
   let ancestors (h : Hash.t) : String.Set.t =
     let rec walk seen = function
@@ -132,48 +77,6 @@ let merge (t : t) (other_branch : string) : unit =
     in
     bfs String.Set.empty [ ours ]
   in
-  let rec merge_trees ~prefix ~base ~ours ~theirs : Hash.t =
-    let entries = function
-      | None -> String.Map.empty
-      | Some h ->
-          read_tree h |> Tree.children
-          |> List.map ~f:(fun (n : Tree.node) -> (n.name, n))
-          |> String.Map.of_alist_exn
-    in
-    let bm, om, tm = (entries base, entries ours, entries theirs) in
-    let names =
-      List.concat_map [ bm; om; tm ] ~f:Map.keys
-      |> List.dedup_and_sort ~compare:String.compare
-    in
-    let same =
-      Option.equal (fun (a : Tree.node) (b : Tree.node) ->
-          Tree.equal_mode a.mode b.mode && Hash.equal a.hash b.hash)
-    in
-    let dir_hash = function
-      | Some ({ Tree.mode = Directory; hash; _ } : Tree.node) -> Some hash
-      | _ -> None
-    in
-    let children =
-      List.filter_map names ~f:(fun name ->
-          let path =
-            if String.is_empty prefix then name else Filename.concat prefix name
-          in
-          match (Map.find bm name, Map.find om name, Map.find tm name) with
-          | _, o, t when same o t -> o
-          | b, o, t when same b o -> t
-          | b, o, t when same b t -> o
-          | ( b,
-              Some { mode = Directory; hash = oh; _ },
-              Some { mode = Directory; hash = th; _ } ) ->
-              let hash =
-                merge_trees ~prefix:path ~base:(dir_hash b) ~ours:(Some oh)
-                  ~theirs:(Some th)
-              in
-              Some { Tree.mode = Directory; name; hash }
-          | _ -> failwith ("merge conflict: " ^ path))
-    in
-    Or_error.ok_exn (Store.write t.store (Objects.Tree (Tree.create children)))
-  in
   let head_branch = Refs.current_branch t.refs in
   let ours =
     match Refs.get_branch_tip t.refs head_branch with
@@ -185,16 +88,16 @@ let merge (t : t) (other_branch : string) : unit =
     | Some h -> h
     | None -> failwith "branch does not exist"
   in
+  let tree_of h = Commit.tree (read_commit h) in
   if is_ancestor ~ancestor:theirs ~descendant:ours then ()
   else if is_ancestor ~ancestor:ours ~descendant:theirs then (
-    let target_tree = Commit.tree (read_commit theirs) in
+    let tree = tree_of theirs in
     Refs.set_branch t.refs head_branch theirs;
-    checkout_tree target_tree)
+    Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree)
   else
-    let tree_of h = Commit.tree (read_commit h) in
     let base = Option.map (merge_base ours theirs) ~f:tree_of in
     let tree =
-      merge_trees ~prefix:"" ~base ~ours:(Some (tree_of ours))
+      Worktree.merge_trees t.store ~base ~ours:(Some (tree_of ours))
         ~theirs:(Some (tree_of theirs))
     in
     let message =
@@ -203,7 +106,7 @@ let merge (t : t) (other_branch : string) : unit =
     let commit = Commit.create ~tree ~parents:[ ours; theirs ] ~message in
     let hash = Or_error.ok_exn (Store.write t.store (Objects.Commit commit)) in
     Refs.set_branch t.refs head_branch hash;
-    checkout_tree tree
+    Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree
 
 (* White-box tests that inspect private record fields *)
 
