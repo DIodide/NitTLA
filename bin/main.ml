@@ -8,7 +8,8 @@ let run root = function
   | [ "commit"; "-m"; msg ] -> Repo.commit (open_repo root) msg
   | [ "branch"; name ] -> Repo.branch (open_repo root) name
   | [ "switch"; name ] -> Repo.switch (open_repo root) name
-  | _ -> failwith "usage: init | commit -m MSG | branch NAME | switch NAME"
+  | [ "merge"; name ] -> Repo.merge (open_repo root) name
+  | _ -> failwith "usage: init | commit -m MSG | branch NAME | switch NAME | merge NAME"
 
 let () =
   let cwd = Sys_unix.getcwd () in
