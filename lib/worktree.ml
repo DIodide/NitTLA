@@ -14,35 +14,53 @@ let rec remove_tree (path : string) : unit =
     Core_unix.rmdir path)
   else Sys_unix.remove path
 
-let snapshot ~(root : string) ~(ignore_dir : string) (store : Store.t) : Hash.t
-    =
+(* Walks [root] bottom-up, turning files into blobs and directories into trees.
+   [store_object] decides what happens to each object and returns its hash. *)
+let build_tree ~(root : string) ~(ignore_dir : string)
+    ~(store_object : Objects.t -> Hash.t) : Hash.t =
   let rec write_tree (dir : string) : Hash.t =
     let children =
       Sys_unix.ls_dir dir
       |> List.filter ~f:(fun name -> not (String.equal name ignore_dir))
       |> List.sort ~compare:String.compare
       |> List.map ~f:(fun name ->
-             let path = Filename.concat dir name in
-             let mode, hash =
-               if Sys_unix.is_directory_exn path then
-                 (Tree.Directory, write_tree path)
-               else
-                 let mode =
-                   if (Core_unix.stat path).st_perm land 0o111 <> 0 then
-                     Tree.Executable
-                   else Tree.File
-                 in
-                 let contents = In_channel.read_all path in
-                 ( mode,
-                   Or_error.ok_exn
-                     (Store.write store (Objects.Blob (Blob.create contents)))
-                 )
-             in
-             ({ mode; name; hash } : Tree.node))
+          let path = Filename.concat dir name in
+          let mode, hash =
+            if Sys_unix.is_directory_exn path then
+              (Tree.Directory, write_tree path)
+            else
+              let mode =
+                if (Core_unix.stat path).st_perm land 0o111 <> 0 then
+                  Tree.Executable
+                else Tree.File
+              in
+              let contents = In_channel.read_all path in
+              (mode, store_object (Objects.Blob (Blob.create contents)))
+          in
+          ({ mode; name; hash } : Tree.node))
     in
-    Or_error.ok_exn (Store.write store (Objects.Tree (Tree.create children)))
+    store_object (Objects.Tree (Tree.create children))
   in
   write_tree root
+
+let snapshot ~(root : string) ~(ignore_dir : string) (store : Store.t) : Hash.t
+    =
+  build_tree ~root ~ignore_dir ~store_object:(fun obj ->
+      Or_error.ok_exn (Store.write store obj))
+
+(* Hashes an object without writing it. Store.write hashes the same bytes, so
+   this gives the same hash [snapshot] would. *)
+let hash_only (obj : Objects.t) : Hash.t =
+  Hash.of_contents (Objects.serialize obj)
+
+let has_unsaved_changes ~(root : string) ~(ignore_dir : string)
+    ~(committed : Hash.t option) : bool =
+  let current = build_tree ~root ~ignore_dir ~store_object:hash_only in
+  (* No commit yet: compare against the empty tree, so any file is a change. *)
+  let committed =
+    Option.value committed ~default:(hash_only (Objects.Tree (Tree.create [])))
+  in
+  not (Hash.equal current committed)
 
 let checkout ~(root : string) ~(ignore_dir : string) (store : Store.t)
     (tree_hash : Hash.t) : unit =

@@ -1,4 +1,13 @@
+(** Writes the working directory under [root] (skipping [ignore_dir]) into
+    [store] and returns the hash of its tree. *)
 val snapshot : root:string -> ignore_dir:string -> Store.t -> Hash.t
+
+(** Whether the working directory differs from the tree [committed], without
+    writing anything. [None] means there is no commit yet, which counts as the
+    empty tree. *)
+val has_unsaved_changes :
+  root:string -> ignore_dir:string -> committed:Hash.t option -> bool
+
 val checkout : root:string -> ignore_dir:string -> Store.t -> Hash.t -> unit
 
 val merge_trees :

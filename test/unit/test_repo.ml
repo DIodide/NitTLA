@@ -349,3 +349,57 @@ let%test "commit on a switched-to branch has that branch's tip as parent" =
       Repo.switch env.repo "feature";
       Repo.commit env.repo "on feature";
       List.equal Hash.equal (Commit.parents (head_commit env)) [ base ])
+
+(* switch refuses to run over unsaved changes *)
+
+let read_disk (env : env) (rel : string) : string =
+  In_channel.read_all (Filename.concat env.root rel)
+
+(* main and feature both start at a commit with a.txt = "v1"; feature then
+   commits a.txt = "feature". Leaves HEAD on main. *)
+let two_branches (env : env) : unit =
+  write_file env "a.txt" "v1";
+  Repo.commit env.repo "base";
+  Repo.branch env.repo "feature";
+  Repo.switch env.repo "feature";
+  write_file env "a.txt" "feature";
+  Repo.commit env.repo "feature edit";
+  Repo.switch env.repo "main"
+
+let%test "switch with an edited file fails and keeps the edit" =
+  with_env (fun env ->
+      two_branches env;
+      write_file env "a.txt" "unsaved";
+      raises (fun () -> Repo.switch env.repo "feature")
+      && String.equal (read_disk env "a.txt") "unsaved"
+      && String.equal (Refs.current_branch env.refs) "main")
+
+let%test "switch with a new file fails and keeps the file" =
+  with_env (fun env ->
+      two_branches env;
+      write_file env "notes.txt" "draft";
+      raises (fun () -> Repo.switch env.repo "feature")
+      && String.equal (read_disk env "notes.txt") "draft")
+
+let%test "switch with a deleted file fails" =
+  with_env (fun env ->
+      two_branches env;
+      Sys_unix.remove (Filename.concat env.root "a.txt");
+      raises (fun () -> Repo.switch env.repo "feature")
+      && String.equal (Refs.current_branch env.refs) "main")
+
+let%test "switch to a missing branch is reported before unsaved changes" =
+  with_env (fun env ->
+      two_branches env;
+      write_file env "a.txt" "unsaved";
+      match Repo.switch env.repo "nope" with
+      | () -> false
+      | exception Failure msg -> String.equal msg "branch does not exist")
+
+let%test "switch works again once the changes are committed" =
+  with_env (fun env ->
+      two_branches env;
+      write_file env "a.txt" "main v2";
+      Repo.commit env.repo "main edit";
+      Repo.switch env.repo "feature";
+      String.equal (read_disk env "a.txt") "feature")

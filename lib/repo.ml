@@ -25,10 +25,23 @@ let commit (t : t) (msg : string) : unit =
   let hash = Or_error.ok_exn (Store.write t.store (Objects.Commit commit)) in
   Refs.set_branch t.refs branch hash
 
+let commit_tree (t : t) (commit_hash : Hash.t) : Hash.t =
+  match Or_error.ok_exn (Store.read t.store commit_hash) with
+  | Objects.Commit c -> Commit.tree c
+  | _ -> failwith "expected commit"
+
+(* Checking out over uncommitted edits would delete them, so switch and merge
+   refuse to start until the working directory matches HEAD. *)
+let ensure_no_unsaved_changes (t : t) ~(before : string) : unit =
+  let committed = Option.map (Refs.get_head_commit t.refs) ~f:(commit_tree t) in
+  if Worktree.has_unsaved_changes ~root:t.root ~ignore_dir:dir_name ~committed
+  then failwith ("commit or discard changes before " ^ before)
+
 let switch (t : t) (branch : string) : unit =
   match Refs.get_branch_tip t.refs branch with
   | None -> failwith "branch does not exist"
   | Some tip ->
+      ensure_no_unsaved_changes t ~before:"switching";
       let tree =
         match Or_error.ok_exn (Store.read t.store tip) with
         | Objects.Commit c -> Commit.tree c
@@ -56,8 +69,7 @@ let merge (t : t) (other_branch : string) : unit =
       | cur :: rest ->
           let key = Hash.to_string cur in
           if Set.mem seen key then walk seen rest
-          else
-            walk (Set.add seen key) (Commit.parents (read_commit cur) @ rest)
+          else walk (Set.add seen key) (Commit.parents (read_commit cur) @ rest)
     in
     walk String.Set.empty [ h ]
   in
@@ -72,8 +84,7 @@ let merge (t : t) (other_branch : string) : unit =
           let key = Hash.to_string cur in
           if Set.mem their_anc key then Some cur
           else if Set.mem seen key then bfs seen rest
-          else
-            bfs (Set.add seen key) (rest @ Commit.parents (read_commit cur))
+          else bfs (Set.add seen key) (rest @ Commit.parents (read_commit cur))
     in
     bfs String.Set.empty [ ours ]
   in
@@ -89,24 +100,31 @@ let merge (t : t) (other_branch : string) : unit =
     | None -> failwith "branch does not exist"
   in
   let tree_of h = Commit.tree (read_commit h) in
+  (* Already up to date touches nothing, so it is allowed with unsaved changes;
+     both other cases rewrite the working directory. *)
   if is_ancestor ~ancestor:theirs ~descendant:ours then ()
-  else if is_ancestor ~ancestor:ours ~descendant:theirs then (
-    let tree = tree_of theirs in
-    Refs.set_branch t.refs head_branch theirs;
-    Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree)
-  else
-    let base = Option.map (merge_base ours theirs) ~f:tree_of in
-    let tree =
-      Worktree.merge_trees t.store ~base ~ours:(Some (tree_of ours))
-        ~theirs:(Some (tree_of theirs))
-    in
-    let message =
-      sprintf "Merge branch '%s' into %s" other_branch head_branch
-    in
-    let commit = Commit.create ~tree ~parents:[ ours; theirs ] ~message in
-    let hash = Or_error.ok_exn (Store.write t.store (Objects.Commit commit)) in
-    Refs.set_branch t.refs head_branch hash;
-    Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree
+  else (
+    ensure_no_unsaved_changes t ~before:"merging";
+    if is_ancestor ~ancestor:ours ~descendant:theirs then (
+      let tree = tree_of theirs in
+      Refs.set_branch t.refs head_branch theirs;
+      Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree)
+    else
+      let base = Option.map (merge_base ours theirs) ~f:tree_of in
+      let tree =
+        Worktree.merge_trees t.store ~base
+          ~ours:(Some (tree_of ours))
+          ~theirs:(Some (tree_of theirs))
+      in
+      let message =
+        sprintf "Merge branch '%s' into %s" other_branch head_branch
+      in
+      let commit = Commit.create ~tree ~parents:[ ours; theirs ] ~message in
+      let hash =
+        Or_error.ok_exn (Store.write t.store (Objects.Commit commit))
+      in
+      Refs.set_branch t.refs head_branch hash;
+      Worktree.checkout ~root:t.root ~ignore_dir:dir_name t.store tree)
 
 (* White-box tests that inspect private record fields *)
 

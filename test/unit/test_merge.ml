@@ -138,3 +138,30 @@ let%test "3-way merge raises on conflict and leaves refs and working dir untouch
       && hash_opt_equal (Refs.get_branch_tip env.refs "topic") topic_tip
       && hash_opt_equal (Refs.get_branch_tip env.refs "main") main_tip
       && String.equal (read_disk env "a.txt") "topic version")
+
+(* merge refuses to run over unsaved changes *)
+
+let%test "merge with an edited file fails and leaves refs and the edit alone" =
+  with_env (fun env ->
+      write_file env "a.txt" "v1";
+      Repo.commit env.repo "base";
+      Repo.branch env.repo "topic";
+      Repo.switch env.repo "topic";
+      write_file env "b.txt" "topic";
+      Repo.commit env.repo "topic work";
+      Repo.switch env.repo "main";
+      let main_tip = Refs.get_branch_tip env.refs "main" in
+      write_file env "a.txt" "unsaved";
+      raises (fun () -> Repo.merge env.repo "topic")
+      && hash_opt_equal (Refs.get_branch_tip env.refs "main") main_tip
+      && String.equal (read_disk env "a.txt") "unsaved"
+      && not (disk_exists env "b.txt"))
+
+let%test "merge that is already up to date is allowed with unsaved changes" =
+  with_env (fun env ->
+      write_file env "a.txt" "v1";
+      Repo.commit env.repo "base";
+      Repo.branch env.repo "topic";
+      write_file env "a.txt" "unsaved";
+      Repo.merge env.repo "topic";
+      String.equal (read_disk env "a.txt") "unsaved")
