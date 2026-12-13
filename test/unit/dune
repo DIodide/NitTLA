@@ -1,0 +1,6 @@
+(library
+ (name test_unit)
+ (libraries Nit test_helpers core core_unix core_unix.sys_unix)
+ (inline_tests)
+ (preprocess
+  (pps ppx_jane)))

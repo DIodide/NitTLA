@@ -1,48 +1,8 @@
-(* Integration tests for Repo Refs Store *)
+(* Integration tests for Repo, Refs, and Store *)
 
 open Core
-module Hash = Nit.Hash
-module Objects = Nit.Objects
-module Refs = Nit.Refs
-module Repo = Nit.Repo
-module Store = Nit.Store
+open Test_helpers
 
-(* ---------- fixtures ---------- *)
-
-let rec remove_tree (path : string) : unit =
-  if Sys_unix.is_directory_exn path then (
-    List.iter (Sys_unix.ls_dir path) ~f:(fun name ->
-        remove_tree (Filename.concat path name));
-    Core_unix.rmdir path)
-  else Sys_unix.remove path
-
-(* A project on disk plus outside views of its refs and object store, opened
-   on the same .nit directory that Repo uses. *)
-type env = { root : string; repo : Repo.t; refs : Refs.t; store : Store.t }
-
-let nit_dir root = Filename.concat root Repo.dir_name
-let objects_dir root = Filename.concat (nit_dir root) "objects"
-let heads_dir root = Filename.concat (Filename.concat (nit_dir root) "refs") "heads"
-
-(* Repo.init lays out .nit/objects, .nit/refs/heads and HEAD -> main. *)
-let make_env (root : string) : env =
-  let repo = Repo.init root in
-  {
-    root;
-    repo;
-    refs = Refs.create (nit_dir root);
-    store = Store.create (objects_dir root);
-  }
-
-let with_tmp_dir (f : string -> bool) : bool =
-  let dir =
-    Core_unix.mkdtemp (Filename.concat Filename.temp_dir_name "nit-mvp")
-  in
-  Exn.protect ~f:(fun () -> f dir) ~finally:(fun () -> remove_tree dir)
-
-let with_env (f : env -> bool) : bool = with_tmp_dir (fun dir -> f (make_env dir))
-
-(* Objects.t is abstract, so objects are built by deserializing. *)
 let obj (contents : string) : Objects.t =
   Or_error.ok_exn (Objects.deserialize contents)
 
@@ -68,13 +28,11 @@ let head_object (env : env) : Objects.t option =
   Option.map (Refs.get_head_commit env.refs) ~f:(fun h ->
       Or_error.ok_exn (Store.read env.store h))
 
-let hash_opt_equal a b = Option.equal Hash.equal a b
-let obj_opt_equal a b = Option.equal Objects.equal a b
-
-let raises (f : unit -> unit) : bool =
-  match f () with () -> false | exception _ -> true
-
-let sorted l = List.sort l ~compare:String.compare
+(* Messages from HEAD back to the root commit, following first parents. *)
+let rec history (env : env) (h : Hash.t) : string list =
+  let c = read_commit env h in
+  Commit.message c
+  :: (match Commit.parents c with p :: _ -> history env p | [] -> [])
 
 (* ---------- workflows ---------- *)
 
@@ -176,8 +134,8 @@ let%test "state persists on disk across a fresh init of the same root" =
       && Store.exists (Store.create (objects_dir env.root)) root)
 
 let%test "two repos in different directories do not share refs or objects" =
-  with_tmp_dir (fun a ->
-      with_tmp_dir (fun b ->
+  with_tmp_dir ~prefix:"nit-mvp" (fun a ->
+      with_tmp_dir ~prefix:"nit-mvp" (fun b ->
           let ea = make_env a and eb = make_env b in
           let ca = commit_on ea ~branch:"main" "in a" in
           Repo.branch ea.repo "only-in-a";
@@ -198,22 +156,6 @@ let%test "every object a branch points at is in the store" =
           | None -> false))
 
 (* ---------- end to end with Repo.commit ---------- *)
-
-let write_file (env : env) (rel : string) (data : string) : unit =
-  let path = Filename.concat env.root rel in
-  Core_unix.mkdir_p (Filename.dirname path);
-  Out_channel.write_all path ~data
-
-let read_commit (env : env) (h : Hash.t) : Nit.Commit.t =
-  match Or_error.ok_exn (Store.read env.store h) with
-  | Commit c -> c
-  | Blob _ | Tree _ -> failwith "not a commit"
-
-(* Messages from HEAD back to the root commit, following first parents. *)
-let rec history (env : env) (h : Hash.t) : string list =
-  let c = read_commit env h in
-  Nit.Commit.message c
-  :: (match Nit.Commit.parents c with p :: _ -> history env p | [] -> [])
 
 let%test "commit, branch, switch, commit builds separate histories" =
   with_env (fun env ->
@@ -242,24 +184,24 @@ let%test "every object reachable from a commit is in the store" =
         Store.exists env.store h
         &&
         match Or_error.ok_exn (Store.read env.store h) with
-        | Commit c -> reachable (Nit.Commit.tree c)
+        | Commit c -> reachable (Commit.tree c)
         | Tree t ->
-            List.for_all (Nit.Tree.children t) ~f:(fun (n : Nit.Tree.node) ->
+            List.for_all (Tree.children t) ~f:(fun (n : Tree.node) ->
                 reachable n.hash)
         | Blob _ -> true
       in
       reachable (Option.value_exn (Refs.get_head_commit env.refs)))
 
 let%test "committing identical content on two repos gives the same tree" =
-  with_tmp_dir (fun a ->
-      with_tmp_dir (fun b ->
+  with_tmp_dir ~prefix:"nit-mvp" (fun a ->
+      with_tmp_dir ~prefix:"nit-mvp" (fun b ->
           let ea = make_env a and eb = make_env b in
           List.iter [ ea; eb ] ~f:(fun env ->
               write_file env "x.txt" "same";
               write_file env "d/y.txt" "also same";
               Repo.commit env.repo "snap");
           let tree env =
-            Nit.Commit.tree
+            Commit.tree
               (read_commit env (Option.value_exn (Refs.get_head_commit env.refs)))
           in
           Hash.equal (tree ea) (tree eb)))
