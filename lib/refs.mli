@@ -8,3 +8,4 @@ val get_head_commit : t -> Hash.t option
 val set_branch : t -> string -> Hash.t -> unit
 val branch_exists : t -> string -> bool
 val list_branches : t -> string list
+val valid_branch_name : string -> bool

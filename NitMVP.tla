@@ -1,4 +1,4 @@
------------------------------ MODULE GitMVP -----------------------------
+----------------------------- MODULE NitMVP -----------------------------
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
@@ -6,7 +6,7 @@ CONSTANTS
     BranchNames,    \* e.g. {"main", "topic"}
     Initial         \* starting branch after `git init`, e.g. "main"
 
-ASSUME MaxCommits \in Nat \ {0} /\ Initial \in BranchNames
+ASSUME MaxCommits \in Nat /\ Initial \in BranchNames
 
 CommitIds == 1..MaxCommits
 NoCommit  == 0
@@ -94,7 +94,7 @@ TypeOK ==
     /\ nextId \in 1..(MaxCommits + 1)
     /\ parents \in [CommitIds -> SUBSET CommitIds]
     /\ DOMAIN refs \subseteq BranchNames
-    /\ \A b \in DOMAIN refs : refs[b] \in CommitIds
+    /\ \A b \in DOMAIN refs : refs[b] \in Commits
     /\ head \in BranchNames
 
 ParentsValid ==
@@ -102,6 +102,15 @@ ParentsValid ==
 
 AtMostTwoParents ==
     \A c \in Commits : Cardinality(parents[c]) <= 2
+
+\* Every commit is reachable from some branch.
+NoOrphans ==
+    \A c \in Commits : \E b \in DOMAIN refs : c \in Ancestors(parents, refs[b])
+
+\* HEAD names an existing branch, unless nothing has been committed yet.
+HeadValid ==
+    \/ head \in DOMAIN refs
+    \/ DOMAIN refs = {} /\ head = Initial
 
 \* Every existing branch only moves forward along the commit DAG
 \* (committing and merging never lose previously reachable history).

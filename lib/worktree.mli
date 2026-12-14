@@ -8,6 +8,9 @@ val snapshot : root:string -> ignore_dir:string -> Store.t -> Hash.t
 val has_unsaved_changes :
   root:string -> ignore_dir:string -> committed:Hash.t option -> bool
 
+(** Deletes [path] and everything under it. *)
+val remove_tree : string -> unit
+
 val checkout : root:string -> ignore_dir:string -> Store.t -> Hash.t -> unit
 
 val merge_trees :

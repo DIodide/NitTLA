@@ -1,0 +1,3 @@
+(executable
+ (name verify)
+ (libraries Nit test_helpers core core_unix.sys_unix))
