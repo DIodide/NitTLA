@@ -106,3 +106,29 @@ let%test "has_unsaved_changes writes nothing to the store" =
       write_file env "a.txt" "never committed";
       ignore (unsaved env ~committed:None : bool);
       List.is_empty (Sys_unix.ls_dir (objects_dir env.root)))
+
+(* .git is never tracked, compared or deleted *)
+
+let%test ".git is left out of snapshots and survives checkout" =
+  with_env (fun env ->
+      write_file env "a.txt" "alpha";
+      let without_git =
+        Worktree.snapshot ~root:env.root ~ignore_dir:Repo.dir_name env.store
+      in
+      write_file env ".git/HEAD" "ref: refs/heads/main";
+      let with_git =
+        Worktree.snapshot ~root:env.root ~ignore_dir:Repo.dir_name env.store
+      in
+      Worktree.checkout ~root:env.root ~ignore_dir:Repo.dir_name env.store
+        with_git;
+      Hash.equal without_git with_git
+      && String.equal
+           (In_channel.read_all (Filename.concat env.root ".git/HEAD"))
+           "ref: refs/heads/main")
+
+let%test "changes inside .git are not unsaved changes" =
+  with_env (fun env ->
+      write_file env "a.txt" "alpha";
+      let committed = snap env in
+      write_file env ".git/index" "anything";
+      not (unsaved env ~committed:(Some committed)))

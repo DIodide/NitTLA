@@ -14,6 +14,11 @@ let rec remove_tree (path : string) : unit =
     Core_unix.rmdir path)
   else Sys_unix.remove path
 
+(* Names the working directory never tracks: the repo's own folder, and .git so
+   using Nit inside a git checkout can't snapshot or overwrite git's data. *)
+let is_ignored ~(ignore_dir : string) (name : string) : bool =
+  String.equal name ignore_dir || String.equal name ".git"
+
 (* Walks [root] bottom-up, turning files into blobs and directories into trees.
    [store_object] decides what happens to each object and returns its hash. *)
 let build_tree ~(root : string) ~(ignore_dir : string)
@@ -21,7 +26,7 @@ let build_tree ~(root : string) ~(ignore_dir : string)
   let rec write_tree (dir : string) : Hash.t =
     let children =
       Sys_unix.ls_dir dir
-      |> List.filter ~f:(fun name -> not (String.equal name ignore_dir))
+      |> List.filter ~f:(fun name -> not (is_ignored ~ignore_dir name))
       |> List.sort ~compare:String.compare
       |> List.map ~f:(fun name ->
           let path = Filename.concat dir name in
@@ -65,7 +70,7 @@ let has_unsaved_changes ~(root : string) ~(ignore_dir : string)
 let checkout ~(root : string) ~(ignore_dir : string) (store : Store.t)
     (tree_hash : Hash.t) : unit =
   Sys_unix.ls_dir root
-  |> List.filter ~f:(fun name -> not (String.equal name ignore_dir))
+  |> List.filter ~f:(fun name -> not (is_ignored ~ignore_dir name))
   |> List.iter ~f:(fun name -> remove_tree (Filename.concat root name));
   let rec write_dir dir hash =
     List.iter

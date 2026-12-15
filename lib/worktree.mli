@@ -1,3 +1,6 @@
+(** Every function here skips [ignore_dir] and [.git]: they are never
+    snapshotted, compared or deleted. *)
+
 (** Writes the working directory under [root] (skipping [ignore_dir]) into
     [store] and returns the hash of its tree. *)
 val snapshot : root:string -> ignore_dir:string -> Store.t -> Hash.t

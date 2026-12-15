@@ -6,16 +6,39 @@ type t = { root : string; store : Store.t; refs : Refs.t }
 
 let dir_name = ".nit"
 
+(* Builds a handle on an existing .nit under [root]; creates nothing. *)
+let open_at (root : string) : t =
+  let nit_base_dir = Filename.concat root dir_name in
+  {
+    root;
+    store = Store.create (Filename.concat nit_base_dir "objects");
+    refs = Refs.create nit_base_dir;
+  }
+
+let root (t : t) : string = t.root
+
+let is_repo (dir : string) : bool =
+  Sys_unix.file_exists_exn (Filename.concat (Filename.concat dir dir_name) "HEAD")
+
 let init (root : string) : t =
   let nit_base_dir = Filename.concat root dir_name in
-  let objects_dir = Filename.concat nit_base_dir "objects" in
-  Core_unix.mkdir_p objects_dir;
+  Core_unix.mkdir_p (Filename.concat nit_base_dir "objects");
   Core_unix.mkdir_p
     (Filename.concat (Filename.concat nit_base_dir "refs") "heads");
-  let refs = Refs.create nit_base_dir in
-  if not (Sys_unix.file_exists_exn (Filename.concat nit_base_dir "HEAD")) then
-    Refs.set_head refs "main";
-  { root; store = Store.create objects_dir; refs }
+  if not (is_repo root) then Refs.set_head (Refs.create nit_base_dir) "main";
+  open_at root
+
+(* Like git, look in [start] and then each parent folder for a .nit. *)
+let find (start : string) : t =
+  let rec search dir =
+    if is_repo dir then open_at dir
+    else
+      let parent = Filename.dirname dir in
+      if String.equal parent dir then
+        failwith "not a nit repository (run nit init first)"
+      else search parent
+  in
+  search start
 
 let commit (t : t) (msg : string) : unit =
   let branch = Refs.current_branch t.refs in
