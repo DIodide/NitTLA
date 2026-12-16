@@ -403,3 +403,30 @@ let%test "switch works again once the changes are committed" =
       Repo.commit env.repo "main edit";
       Repo.switch env.repo "feature";
       String.equal (read_disk env "a.txt") "feature")
+
+(* find: every command except init opens an existing repo *)
+
+let%test "find opens a repo made by init" =
+  with_env (fun env ->
+      Refs.set_branch env.refs "main" h1;
+      let found = Repo.find env.root in
+      Repo.branch found "feature";
+      hash_opt_equal (Refs.get_branch_tip env.refs "feature") (Some h1))
+
+let%test "find from a subfolder uses the parent's repo and creates nothing" =
+  with_env (fun env ->
+      Refs.set_branch env.refs "main" h1;
+      let sub = Filename.concat env.root "src/deep" in
+      Core_unix.mkdir_p sub;
+      Repo.branch (Repo.find sub) "feature";
+      hash_opt_equal (Refs.get_branch_tip env.refs "feature") (Some h1)
+      && not (Sys_unix.file_exists_exn (Filename.concat sub Repo.dir_name)))
+
+let%test "find fails outside a repo and creates no .nit" =
+  with_tmp_dir ~prefix:"nit-norepo" (fun dir ->
+      let failed =
+        match Repo.find dir with
+        | (_ : Repo.t) -> false
+        | exception Failure msg -> String.is_prefix msg ~prefix:"not a nit repository"
+      in
+      failed && not (Sys_unix.file_exists_exn (nit_dir dir)))

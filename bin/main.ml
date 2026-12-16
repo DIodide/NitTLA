@@ -1,28 +1,26 @@
 open Core
 open Nit
 
-let open_repo root = Repo.init root
+(* Only init creates a repo; every other command needs one to exist already. *)
+let open_repo cwd = Repo.find cwd
 
-let verify root =
-  match Verify.run root with
+(* verify replays the existing repo's history, so it needs the repo's root. *)
+let verify cwd =
+  match Verify.run (Repo.root (open_repo cwd)) with
   | None ->
       eprintf "Commit history unreachable under NitMVP.\n";
       exit 2
   | Some actions ->
-      printf
-        "Commit history reachable with witness:\n\
-         nit init\n";
+      printf "Commit history reachable with witness:\nnit init\n";
       List.iter actions ~f:(fun a -> printf "nit %s\n" (Verify.command a))
 
-let run root = function
-  | [ "verify" ] -> verify root
-  | [ "init" ] ->
-      ignore (open_repo root : Repo.t)
-      (* run init inside the project Nit should track *)
-  | [ "commit"; "-m"; msg ] -> Repo.commit (open_repo root) msg
-  | [ "branch"; name ] -> Repo.branch (open_repo root) name
-  | [ "switch"; name ] -> Repo.switch (open_repo root) name
-  | [ "merge"; name ] -> Repo.merge (open_repo root) name
+let run cwd = function
+  | [ "verify" ] -> verify cwd
+  | [ "init" ] -> ignore (Repo.init cwd : Repo.t)
+  | [ "commit"; "-m"; msg ] -> Repo.commit (open_repo cwd) msg
+  | [ "branch"; name ] -> Repo.branch (open_repo cwd) name
+  | [ "switch"; name ] -> Repo.switch (open_repo cwd) name
+  | [ "merge"; name ] -> Repo.merge (open_repo cwd) name
   | _ ->
       failwith
         "usage: init | commit -m MSG | branch NAME | switch NAME | merge NAME \
