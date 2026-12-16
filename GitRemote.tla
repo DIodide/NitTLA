@@ -166,4 +166,9 @@ MonotonicRemote ==
     [][\A b \in DOMAIN remoteRefs :
          b \in DOMAIN remoteRefs' /\ remoteRefs[b] \in Ancestors(parents', remoteRefs'[b])]_vars
 
+
+MonotonicFailRemote ==
+    [][\A b \in DOMAIN remoteRefs :
+         b \in DOMAIN remoteRefs' /\ remoteRefs[b] \notin Ancestors(parents', remoteRefs'[b])]_vars
 =============================================================================
+
