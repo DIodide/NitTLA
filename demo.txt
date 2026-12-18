@@ -1,0 +1,8 @@
+Nit init
+echo hi1 > file1.txt && Nit commit -m "c1"
+Nit branch b1
+echo hi2 > file2.txt && Nit commit -m "c2"
+Nit switch b1
+echo hi3 > file3.txt && Nit commit -m "c3"
+Nit switch main
+Nit merge b1

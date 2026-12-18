@@ -5,4 +5,4 @@
 
 (package
  (name Nit)
- (depends ocaml dune core core_unix digestif ppx_jane))
+ (depends ocaml dune core core_unix digestif yojson ppx_jane))

@@ -6,20 +6,13 @@ module Commit = Nit.Commit
 module Objects = Nit.Objects
 module Store = Nit.Store
 module Refs = Nit.Refs
+module Worktree = Nit.Worktree
 module Repo = Nit.Repo
-
-(* Removes [path] and everything under it. *)
-let rec remove_tree (path : string) : unit =
-  if Sys_unix.is_directory_exn path then (
-    List.iter (Sys_unix.ls_dir path) ~f:(fun name ->
-        remove_tree (Filename.concat path name));
-    Core_unix.rmdir path)
-  else Sys_unix.remove path
 
 (* Each test gets a fresh temp directory, removed afterwards. *)
 let with_tmp_dir ?(prefix = "nit-test") (f : string -> bool) : bool =
   let dir = Core_unix.mkdtemp (Filename.concat Filename.temp_dir_name prefix) in
-  Exn.protect ~f:(fun () -> f dir) ~finally:(fun () -> remove_tree dir)
+  Exn.protect ~f:(fun () -> f dir) ~finally:(fun () -> Worktree.remove_tree dir)
 
 let nit_dir root = Filename.concat root Repo.dir_name
 let objects_dir root = Filename.concat (nit_dir root) "objects"

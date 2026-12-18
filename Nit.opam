@@ -6,6 +6,7 @@ depends: [
   "core"
   "core_unix"
   "digestif"
+  "yojson"
   "ppx_jane"
   "odoc" {with-doc}
 ]
